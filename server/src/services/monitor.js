@@ -437,7 +437,12 @@ export async function checkAndRecord(entry, { deep = true, forceDeep = false, de
   const playback = wantDeep ? await probePlayback(streams.servers, allowance(0.4, 3_000, 15_000)) : null;
 
   // Layer booleans: `null` means "no conclusive answer this round".
-  const pageOk = page.ok ? true : page.detail === 'TITLE_NOT_FOUND' ? false : (prev.page_ok ?? null);
+  // The definitive miss must be judged from THIS round's detail, not from the
+  // resolved boolean — a stale `false` left behind by a transient 502 would
+  // otherwise keep advancing the streak on every blip until a healthy title
+  // got excluded.
+  const pageMissThisRound = !page.ok && page.detail === 'TITLE_NOT_FOUND';
+  const pageOk = page.ok ? true : pageMissThisRound ? false : (prev.page_ok ?? null);
   const streamsOk = !streams
     ? (prev.streams_ok ?? null)
     : streams.ok
@@ -460,7 +465,7 @@ export async function checkAndRecord(entry, { deep = true, forceDeep = false, de
 
   // Streaks only advance on conclusive failures, so a transient 5xx or a
   // network blip can never hide a healthy title from the sitemap.
-  const definitivePageMiss = pageOk === false;
+  const definitivePageMiss = pageMissThisRound;
   const pageStreak = pageOk === true ? 0 : definitivePageMiss ? (prev.page_streak || 0) + 1 : prev.page_streak || 0;
   const excluded = pageStreak >= PAGE_STREAK_LIMIT;
 
