@@ -1,0 +1,30 @@
+name: Title health sweep
+
+# Vercel Hobby allows only one cron invocation per day, so the frequent
+# sweeps run from CI instead. Each run processes one time-budgeted slice of
+# the title list (the cursor lives in Postgres) until the whole catalogue is
+# covered, then the next sweep starts over. /api/monitor/run throttles and
+# locks itself, so an overlapping or duplicated trigger is a no-op.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: movievault-monitor
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run one monitor slice
+        env:
+          TOKEN: ${{ secrets.MONITOR_TOKEN }}
+        run: |
+          curl --fail-with-body -sS --max-time 75 \
+            -H 'User-Agent: movievault-monitor-ci' \
+            ${TOKEN:+-H "Authorization: Bearer $TOKEN"} \
+            https://movievault.sbs/api/monitor/run

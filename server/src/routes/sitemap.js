@@ -2,9 +2,13 @@ import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import NodeCache from 'node-cache';
 import { tmdb } from '../services/metadata.js';
+import { getExcludedKeys, loadEntriesSnapshot } from '../services/monitor.js';
 
 const router = Router();
 const cache = new NodeCache({ stdTTL: 60 * 60, useClones: false });
+// Survives the hourly cache expiry so a Simkl outage can never push a
+// zero-title sitemap live.
+let lastGoodXml = null;
 
 const SITE = 'https://movievault.sbs';
 
@@ -27,14 +31,46 @@ function xmlEscape(value) {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * Drop titles the health monitor has ruled out. Fails open: if the lookup
+ * breaks we publish everything rather than an empty sitemap.
+ */
+async function filterExcluded(titles) {
+  if (!titles || titles.length === 0) return titles || [];
+  try {
+    const excluded = await getExcludedKeys();
+    if (!excluded.size) return titles;
+    return titles.filter((t) => !excluded.has(`${t.type}/${t.tmdb_id}`));
+  } catch (err) {
+    console.warn('[sitemap] exclusion lookup failed:', err.message);
+    return titles;
+  }
+}
+
 async function buildXml() {
   const today = new Date().toISOString().slice(0, 10);
   let titles = [];
-  try {
-    if (typeof tmdb.sitemapEntries === 'function') titles = await tmdb.sitemapEntries();
-  } catch (err) {
-    console.warn('[sitemap] title entries unavailable:', err.message);
+  // sitemapEntries fans out to a dozen Simkl calls and fails intermittently.
+  // Serving a sitemap with zero titles would be far worse than a slow one —
+  // Google would drop the whole catalogue — so retry before giving up.
+  for (let attempt = 0; attempt < 3 && titles.length === 0; attempt++) {
+    try {
+      if (typeof tmdb.sitemapEntries === 'function') titles = await tmdb.sitemapEntries();
+    } catch (err) {
+      if (attempt === 2) console.warn('[sitemap] title entries unavailable:', err.message);
+      else await new Promise((r) => setTimeout(r, 1_200 * (attempt + 1)));
+    }
   }
+  // Simkl can stay down longer than the retries. The monitor persists the
+  // last good list, so fall back to that rather than publish a sitemap with
+  // zero titles — a stale catalogue beats telling Google we deleted it all.
+  if (titles.length === 0) {
+    titles = await loadEntriesSnapshot();
+    if (titles.length) console.warn(`[sitemap] serving ${titles.length} titles from snapshot`);
+  }
+  // Titles whose metadata the monitor has confirmed missing (three
+  // consecutive 404s) are dropped so crawlers stop hitting soft-404s.
+  titles = await filterExcluded(titles);
   const urls = [
     ...STATIC_URLS.map((s) => ({ ...s, loc: SITE + s.loc, lastmod: today })),
     ...titles.map((t) => ({
@@ -59,8 +95,13 @@ async function getDoc() {
   const hit = cache.get('doc');
   if (hit) return hit;
   const xml = await buildXml();
-  const etag = `W/"${createHash('sha1').update(xml).digest('base64url').slice(0, 27)}"`;
-  const doc = { xml, etag };
+  // Never regress to a title-less sitemap: if the rebuild came up empty but
+  // we have previously served a real one, keep serving that instead.
+  const hasTitles = /\/title\/(movie|tv)\/\d+/.test(xml);
+  const out = hasTitles ? xml : lastGoodXml || xml;
+  if (hasTitles) lastGoodXml = xml;
+  const etag = `W/"${createHash('sha1').update(out).digest('base64url').slice(0, 27)}"`;
+  const doc = { xml: out, etag };
   cache.set('doc', doc);
   return doc;
 }
@@ -95,11 +136,19 @@ router.get('/api/ping-search', async (req, res) => {
     return;
   }
   let titles = [];
-  try {
-    if (typeof tmdb.sitemapEntries === 'function') titles = await tmdb.sitemapEntries();
-  } catch (err) {
-    console.warn('[ping] entries unavailable:', err.message);
+  for (let attempt = 0; attempt < 3 && titles.length === 0; attempt++) {
+    try {
+      if (typeof tmdb.sitemapEntries === 'function') titles = await tmdb.sitemapEntries();
+    } catch (err) {
+      if (attempt === 2) console.warn('[ping] entries unavailable:', err.message);
+      else await new Promise((r) => setTimeout(r, 1_200 * (attempt + 1)));
+    }
   }
+  // Submitting just the static URLs would tell crawlers the catalogue shrank.
+  if (titles.length === 0) {
+    return res.json({ ok: false, skipped: true, message: 'title entries unavailable' });
+  }
+  titles = await filterExcluded(titles);
   const urls = [
     ...STATIC_URLS.map((s) => SITE + s.loc),
     ...titles.map((t) => `${SITE}/title/${t.type}/${t.tmdb_id}`),

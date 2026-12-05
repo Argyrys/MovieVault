@@ -26,4 +26,12 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET || 'insecure-dev-secret',
   adminEmail: process.env.ADMIN_EMAIL || 'admin@movievault.local',
   adminPassword: process.env.ADMIN_PASSWORD || 'admin123',
+  // Monitoring (services/monitor.js + routes/monitor.js)
+  cronSecret: process.env.CRON_SECRET || '',
+  monitorToken: process.env.MONITOR_TOKEN || '',
+  monitorWebhookUrl: process.env.MONITOR_WEBHOOK_URL || '',
+  monitorBudgetMs: Number(process.env.MONITOR_BUDGET_MS) || 40_000,
+  monitorConcurrency: Number(process.env.MONITOR_CONCURRENCY) || 6,
+  monitorDeepHours: Number(process.env.MONITOR_DEEP_HOURS) || 72,
+  monitorMinIntervalMs: Number(process.env.MONITOR_MIN_INTERVAL_MS) || 60_000,
 };

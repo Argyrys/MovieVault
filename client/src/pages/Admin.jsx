@@ -20,6 +20,18 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
+function timeAgo(iso) {
+  if (!iso) return 'never';
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms)) return '—';
+  const mins = Math.round(ms / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
 export default function Admin() {
   useDocTitle('Admin');
   const { user, ready, logout } = useAuth();
@@ -28,6 +40,8 @@ export default function Admin() {
   const [providers, setProviders] = useState([]);
   const [rows, setRows] = useState([]);
   const [users, setUsers] = useState([]);
+  const [mon, setMon] = useState(null);
+  const [monBusy, setMonBusy] = useState(false);
   const [dbMissing, setDbMissing] = useState(false);
   const [panelError, setPanelError] = useState(null);
   const [flash, setFlash] = useState(null);
@@ -64,6 +78,8 @@ export default function Admin() {
       if (err.status === 503) setDbMissing(true);
       setPanelError(err.message);
     }
+    // Health monitor loads on its own so a failure never blanks the panel.
+    adminApi.monitor().then(setMon).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -172,6 +188,36 @@ export default function Admin() {
       setPwError(err.message);
     } finally {
       setPwBusy(false);
+    }
+  };
+
+  const runSweep = async () => {
+    setMonBusy(true);
+    try {
+      const out = await adminApi.runMonitor();
+      if (out.locked) showFlash('A sweep is already running');
+      else if (out.throttled) showFlash('Sweep throttled — try again shortly');
+      else {
+        showFlash(
+          `Checked ${out.processed} titles · ${out.healthy} healthy · ${out.broken} broken` +
+            (out.deep ? ` · ${out.deep} deep-probed` : '')
+        );
+      }
+      setMon(await adminApi.monitor());
+    } catch (err) {
+      showFlash(err.message);
+    } finally {
+      setMonBusy(false);
+    }
+  };
+
+  const reinstateTitle = async (t) => {
+    try {
+      await adminApi.resetMonitor(t.type, t.id);
+      showFlash(`${t.type}/${t.id} rejoined the sitemap`);
+      setMon(await adminApi.monitor());
+    } catch (err) {
+      showFlash(err.message);
     }
   };
 
@@ -365,6 +411,103 @@ export default function Admin() {
           ))}
           {providers.length === 0 && !panelError && <p className="admin-empty">Loading…</p>}
         </div>
+      </section>
+
+      <section className="admin-section">
+        <h2>Playback Health</h2>
+        <p className="admin-hint">
+          Every title is swept on a rotating cursor: metadata resolves → servers available → streams answer.
+          Three consecutive failures hide a title from the sitemap; nothing is removed permanently.
+        </p>
+        <div className="admin-stats">
+          <div className="admin-stat">
+            <strong>{mon ? `${mon.totals.page_ok}/${mon.totals.entries}` : '—'}</strong>
+            <span>Pages resolving</span>
+          </div>
+          <div className="admin-stat">
+            <strong>{mon ? mon.totals.streams_ok : '—'}</strong>
+            <span>With servers</span>
+          </div>
+          <div className="admin-stat">
+            <strong>{mon ? mon.totals.broken : '—'}</strong>
+            <span>Broken now</span>
+          </div>
+          <div className="admin-stat">
+            <strong>{mon ? mon.totals.excluded : '—'}</strong>
+            <span>Hidden from sitemap</span>
+          </div>
+          <div className="admin-stat">
+            <strong>{mon && mon.totals.entries ? `${Math.round((mon.cursor / mon.totals.entries) * 100)}%` : '—'}</strong>
+            <span>Sweep progress</span>
+          </div>
+          <div className="admin-stat">
+            <strong>{mon ? timeAgo(mon.lastRunAt) : '—'}</strong>
+            <span>Last run</span>
+          </div>
+        </div>
+
+        {(mon?.broken.length > 0 || mon?.excluded.length > 0) && (
+          <div className="admin-list">
+            {mon.broken.map((b) => (
+              <div className="admin-item" key={`broken-${b.type}-${b.id}`}>
+                <div className="admin-item-main">
+                  <strong>
+                    {b.type}/{b.id}
+                    <span className="admin-type embed"> no servers</span>
+                  </strong>
+                  <small>
+                    {b.detail}
+                    {b.playback ? ` · ${b.playback}` : ''}
+                  </small>
+                </div>
+                <span className="admin-role premium">{b.streak}×</span>
+                <button type="button" className="admin-role-btn" onClick={() => reinstateTitle(b)}>
+                  Recheck
+                </button>
+              </div>
+            ))}
+            {mon.excluded.map((x) => (
+              <div className="admin-item" key={`excluded-${x.type}-${x.id}`}>
+                <div className="admin-item-main">
+                  <strong>
+                    {x.type}/{x.id}
+                    <span className="admin-type"> not found</span>
+                  </strong>
+                  <small>
+                    {x.detail} · missing {x.streak}×
+                  </small>
+                </div>
+                <span className="admin-role admin">hidden</span>
+                <button type="button" className="admin-role-btn" onClick={() => reinstateTitle(x)}>
+                  Reinstate
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {mon && mon.providers.length > 0 && (
+          <div className="admin-list">
+            {mon.providers.map((p) => (
+              <div className="admin-item" key={`prov-${p.id}`}>
+                <div className="admin-item-main">
+                  <strong>{p.id}</strong>
+                  <small>
+                    {p.checks} probes · {p.failures} failed
+                    {p.lastFailureDetail ? ` · ${p.lastFailureDetail}` : ''}
+                  </small>
+                </div>
+                <span className={`admin-role ${p.rate > 0.4 ? 'admin' : 'premium'}`}>
+                  {Math.round((1 - p.rate) * 100)}% alive
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <button type="button" className="admin-primary" onClick={runSweep} disabled={monBusy}>
+          {monBusy ? 'Sweeping…' : 'Run sweep now'}
+        </button>
       </section>
 
       <section className="admin-section">

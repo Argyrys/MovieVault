@@ -12,6 +12,15 @@ async function fetchTitleMeta(type, id) {
   if (hit && hit.expires > Date.now()) return hit.data;
   try {
     const res = await fetch(`${SITE}/api/title/${type}/${id}`, { signal: AbortSignal.timeout(3500) });
+    if (res.status === 404) {
+      // The ID does not exist upstream. Return a marker so the page can be
+      // noindexed instead of shipping the generic shell as a soft-404. Any
+      // other failure (timeout, 5xx) falls through as null and leaves the
+      // meta untouched, so a transient API blip can never noindex the site.
+      const data = { missing: true };
+      metaCache.set(key, { data, expires: Date.now() + 5 * 60 * 1000 });
+      return data;
+    }
     if (!res.ok) return null;
     const data = await res.json();
     if (!data?.title) return null;
@@ -104,6 +113,7 @@ async function metaFor(path, search) {
     const canonical = `${SITE}/title/${type}/${id}`;
     const t = await fetchTitleMeta(type, id);
     if (!t) return { canonical, ogUrl: canonical };
+    if (t.missing) return { noindex: true, canonical, ogUrl: canonical };
     const kind = type === 'tv' ? 'TV Series' : 'Movie';
     const title = `${t.title}${t.year ? ` (${t.year})` : ''} — Watch ${kind} Online | MovieVault`;
     const description = `${t.title}${t.year ? ` (${t.year})` : ''}: ${t.overview}`.replace(/\s+/g, ' ').slice(0, 160);

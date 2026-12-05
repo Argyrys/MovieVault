@@ -4,6 +4,7 @@ import { asyncHandler } from '../middleware/errors.js';
 import { requireAuth } from './auth.js';
 import { invalidateProviderCaches } from '../services/providers/registry.js';
 import { invalidateHomeCache } from './catalog.js';
+import { getStatus, runBatch, acquireRunLock, releaseRunLock, resetTitle } from '../services/monitor.js';
 
 const router = Router();
 
@@ -251,6 +252,41 @@ router.patch('/home-rows/:id', requireAdmin, dbRoute(async (req, res) => {
       enabled: row.enabled,
     },
   });
+}));
+
+/* ------------------------------------------------ playback health monitor */
+
+router.get('/monitor', requireAdmin, dbRoute(async (req, res) => {
+  res.json(await getStatus());
+}));
+
+// Manual sweep from the admin panel. Bypasses the public run throttle on
+// purpose: it is an explicit admin action, still guarded by the run lock.
+router.post('/monitor/run', requireAdmin, dbRoute(async (req, res) => {
+  const locked = await acquireRunLock(120);
+  if (!locked) {
+    return res.json({ ok: true, locked: true, message: 'A monitor run is already in flight.' });
+  }
+  try {
+    const out = await runBatch({
+      budgetMs: Number(req.body?.budgetMs) || undefined,
+      concurrency: Number(req.body?.concurrency) || undefined,
+      forceDeep: req.body?.forceDeep === true,
+    });
+    res.json(out);
+  } finally {
+    await releaseRunLock();
+  }
+}));
+
+// Forget a title's health row so it rejoins the sitemap on the next build.
+router.post('/monitor/reset', requireAdmin, dbRoute(async (req, res) => {
+  const type = String(req.body?.type || '');
+  const id = Number(req.body?.id);
+  if (type !== 'movie' && type !== 'tv') return badRequest(res, 'type must be "movie" or "tv".');
+  if (!Number.isInteger(id) || id <= 0) return badRequest(res, 'id must be a positive integer.');
+  const removed = await resetTitle(type, id);
+  res.json({ ok: true, removed });
 }));
 
 export default router;

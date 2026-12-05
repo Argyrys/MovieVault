@@ -102,4 +102,7 @@ export const adminApi = {
   updateProvider: (id, patch) => adminFetch(`/admin/providers/${id}`, { method: 'PATCH', body: patch }),
   homeRows: () => adminFetch('/admin/home-rows'),
   updateHomeRow: (id, patch) => adminFetch(`/admin/home-rows/${id}`, { method: 'PATCH', body: patch }),
+  monitor: () => adminFetch('/admin/monitor'),
+  runMonitor: (opts) => adminFetch('/admin/monitor/run', { method: 'POST', body: opts || {} }),
+  resetMonitor: (type, id) => adminFetch('/admin/monitor/reset', { method: 'POST', body: { type, id } }),
 };

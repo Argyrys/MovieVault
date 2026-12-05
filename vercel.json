@@ -8,7 +8,8 @@
     }
   },
   "crons": [
-    { "path": "/api/ping-search", "schedule": "0 4 * * *" }
+    { "path": "/api/ping-search", "schedule": "0 4 * * *" },
+    { "path": "/api/monitor/run", "schedule": "30 4 * * *" }
   ],
   "redirects": [
     {

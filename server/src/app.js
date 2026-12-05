@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import { notFound, errorHandler } from './middleware/errors.js';
 import healthRouter from './routes/health.js';
+import monitorRouter from './routes/monitor.js';
 import imageRouter from './routes/image.js';
 import catalogRouter from './routes/catalog.js';
 import streamRouter from './routes/stream.js';
@@ -30,6 +31,7 @@ export function createApp() {
   );
 
   app.use('/api/health', healthRouter);
+  app.use('/api/monitor', monitorRouter);
   app.use('/api/image', imageRouter);
   app.use('/api/stream', streamRouter);
   app.use('/api', catalogRouter);
