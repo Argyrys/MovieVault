@@ -7,11 +7,14 @@ export default function TitleCard({ item, rank }) {
   const navigate = useNavigate();
   if (!item) return null;
 
+  const href = Number.isInteger(Number(item.tmdb_id)) && Number(item.tmdb_id) > 0 ? `/title/${item.type}/${item.tmdb_id}` : null;
+
   return (
     <button
       className={`card ${rank != null ? 'card--ranked' : ''}`}
-      onClick={() => navigate(`/title/${item.type}/${item.tmdb_id}`)}
+      onClick={() => href && navigate(href)}
       title={item.title}
+      disabled={!href}
     >
       {rank != null && <span className="sr-only">Rank {rank}</span>}
       <div className="card-poster">

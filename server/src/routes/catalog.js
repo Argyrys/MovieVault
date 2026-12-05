@@ -3,6 +3,7 @@ import NodeCache from 'node-cache';
 import { one, many } from '../db/pool.js';
 import { tmdb, TmdbError, imageUrl } from '../services/metadata.js';
 import { toItem, toList, toHero, dbRowToNormalized } from '../services/serialize.js';
+import { searchVideos } from '../services/providers/dailymotion.js';
 import { asyncHandler } from '../middleware/errors.js';
 
 const router = Router();
@@ -29,6 +30,7 @@ const DEFAULT_HOME_ROWS = [
   { key: 'kdrama_new', label: 'New K-Dramas', source: 'tmdb:kdrama_new', media_type: 'tv' },
   { key: 'kdrama_top', label: 'Top-Rated K-Dramas', source: 'tmdb:kdrama_top', media_type: 'tv' },
   { key: 'kdrama_romance', label: 'K-Drama Romance', source: 'tmdb:kdrama_romance', media_type: 'tv' },
+  { key: 'short_series', label: 'Short Series', source: 'dailymotion:short_series', media_type: 'tv', sort_order: 74 },
 ];
 
 const SORTS = {
@@ -132,6 +134,23 @@ async function fetchRowItems(row) {
         tmdb.discover('tv', { lang: 'ko', genre: 'romance', sort: 'popularity.desc', page: 2 }),
       ]);
       return [...a.results, ...b.results].slice(0, 40);
+    }
+    case 'dailymotion:short_series': {
+      // Short-form series scraped from Dailymotion.
+      const videos = await searchVideos('short series', 24).catch(() => []);
+      return videos.map((v) => ({
+        type: 'tv',
+        tmdb_id: null,
+        title: v.title,
+        overview: '',
+        poster_path: null,
+        backdrop_path: null,
+        release_date: null,
+        vote_average: 0,
+        vote_count: 0,
+        popularity: Number(v.duration) || 0,
+        genre_ids: [],
+      }));
     }
     case 'curated':
       return curatedRow(row);

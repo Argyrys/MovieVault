@@ -27,7 +27,7 @@ export default function TitleRow({ label, items, ranked = false }) {
       </div>
       <div className="row-track" ref={ref}>
         {items.map((item, i) => (
-          <TitleCard key={`${item.type}-${item.tmdb_id}`} item={item} rank={ranked ? i + 1 : null} />
+          <TitleCard key={`${item.type}-${item.tmdb_id ?? 'none'}-${i}`} item={item} rank={ranked ? i + 1 : null} />
         ))}
       </div>
     </section>

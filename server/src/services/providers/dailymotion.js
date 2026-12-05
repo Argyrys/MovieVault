@@ -18,6 +18,8 @@ async function searchVideos(query, limit = 5) {
     .map((v) => ({ id: v.id, title: v.title, duration: v.duration }));
 }
 
+export { searchVideos };
+
 // Dailymotion is the new/additional scraper: it gives us coverage for titles
 // the other embed aggregators missed (e.g. Korean dramas that were never mapped
 // upstream). Streams are exposed as embeds; the client keeps its normal
