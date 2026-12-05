@@ -137,10 +137,11 @@ async function fetchRowItems(row) {
     }
     case 'dailymotion:short_series': {
       // Short-form series scraped from Dailymotion.
-      const videos = await searchVideos('short series', 24).catch(() => []);
+      const videos = await searchVideos('short series', 40).catch(() => []);
       return videos.map((v) => ({
         type: 'tv',
         tmdb_id: null,
+        video_id: v.id,
         title: v.title,
         overview: '',
         poster_path: null,

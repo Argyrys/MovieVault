@@ -69,12 +69,13 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-export async function getServers({ type, tmdbId, season, episode, title } = {}) {
-  const cacheKey = `stream:${type}:${tmdbId}:${season ?? '-'}:${episode ?? '-'}:${title ?? ''}`;
+export async function getServers({ type, tmdbId, season, episode, title, providerId, videoId } = {}) {
+  const cacheKey = `stream:${providerId ?? 'all'}:${type}:${tmdbId}:${season ?? '-'}:${episode ?? '-'}:${title ?? ''}:${videoId ?? ''}`;
   const cached = streamCache.get(cacheKey);
   if (cached) return { ...cached, cached: true };
 
-  const configs = await getProviderConfigs();
+  const all = await getProviderConfigs();
+  const configs = providerId ? all.filter((c) => c.id === providerId) : all;
   const results = await Promise.allSettled(
     configs.map((cfg) => {
       if (circuitOpen(cfg.id)) {
@@ -82,7 +83,7 @@ export async function getServers({ type, tmdbId, season, episode, title } = {}) 
       }
       const mod = MODULES[cfg.id];
       return withTimeout(
-        Promise.resolve(mod.getStreams({ type, tmdbId, season, episode, title })),
+        Promise.resolve(mod.getStreams({ type, tmdbId, season, episode, title, videoId })),
         8000
       ).then((streams) => {
         recordSuccess(cfg.id);

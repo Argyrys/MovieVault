@@ -28,10 +28,16 @@ export default {
   id: 'dailymotion',
   name: 'Dailymotion',
   kind: 'embed',
-  async getStreams({ type, tmdbId, season, episode, title }) {
-    const query = String(title || '').trim();
-    if (!query) return [];
-    const videos = await searchVideos(query, 5).catch(() => []);
+  async getStreams({ type, tmdbId, season, episode, title, videoId }) {
+    let videos;
+    if (videoId) {
+      // Direct watch by Dailymotion video id (e.g. short series from the catalog).
+      videos = [{ id: String(videoId), title: String(title || videoId), duration: null }];
+    } else {
+      const query = String(title || '').trim();
+      if (!query) return [];
+      videos = await searchVideos(query, 5).catch(() => []);
+    }
     const out = [];
     const seen = new Set();
     for (const v of videos) {

@@ -28,6 +28,7 @@ export default function Watch() {
   const [epTick, setEpTick] = useState(0);
   const [trailer, setTrailer] = useState(false);
   const isTv = type === 'tv';
+  const isDailymotion = type === 'dailymotion';
   useDocTitle(detail ? `Watching ${detail.title}` : null);
 
   const playerRef = useRef(null);
@@ -104,6 +105,11 @@ export default function Watch() {
     setDetail(null);
     setDetailReady(false);
     setError(null);
+    if (isDailymotion) {
+      // Dailymotion short series have no TMDB title; skip metadata lookup.
+      setDetailReady(true);
+      return;
+    }
     api
       .title(type, id)
       .then((d) => alive && setDetail(d))
@@ -112,7 +118,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [type, id, retryTick]);
+  }, [type, id, retryTick, isDailymotion]);
 
   useEffect(() => {
     if (!isTv) return;
@@ -138,7 +144,7 @@ export default function Watch() {
     api
       .stream(type, id, {
         ...(isTv ? { season, episode } : {}),
-        title: detail?.title || undefined,
+        ...(isDailymotion ? { videoId: id } : { title: detail?.title || undefined }),
       })
       .then((d) => {
         if (!alive) return;
@@ -325,7 +331,7 @@ export default function Watch() {
   return (
     <div className="watch">
       <div className="watch-topbar">
-        <Link to={`/title/${type}/${id}`} className="watch-back">
+        <Link to={isDailymotion ? '/' : `/title/${type}/${id}`} className="watch-back">
           ← {detail?.title || 'Back'}
         </Link>
         {detail?.trailer_key && (

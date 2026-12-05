@@ -7,7 +7,11 @@ export default function TitleCard({ item, rank }) {
   const navigate = useNavigate();
   if (!item) return null;
 
-  const href = Number.isInteger(Number(item.tmdb_id)) && Number(item.tmdb_id) > 0 ? `/title/${item.type}/${item.tmdb_id}` : null;
+  const href = item.video_id
+    ? `/watch/dailymotion/${item.video_id}`
+    : Number.isInteger(Number(item.tmdb_id)) && Number(item.tmdb_id) > 0
+      ? `/title/${item.type}/${item.tmdb_id}`
+      : null;
 
   return (
     <button

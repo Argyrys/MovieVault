@@ -20,6 +20,7 @@ export function toItem(t) {
     vote_count: t.vote_count || 0,
     genre_ids: t.genre_ids || [],
     popularity: Number(t.popularity) || 0,
+    video_id: t.video_id || null,
   };
 }
 

@@ -34,38 +34,65 @@ function validateParams(req) {
   return { type, tmdbId, season, episode, title: title || null };
 }
 
+function mapServersPayload(servers) {
+  return servers.map((s) => {
+    if (s.type === 'embed') return s;
+    const headers = s.headers || {};
+    return {
+      ...s,
+      url: proxiedUrl(s.url, headers),
+      hls: s.url.includes('.m3u8'),
+      subtitles: (Array.isArray(s.subtitles) ? s.subtitles : [])
+        .filter((t) => t && typeof t.url === 'string' && t.url.startsWith('https://'))
+        .slice(0, 16)
+        .map((t) => ({
+          url: proxiedUrl(t.url, headers),
+          label: String(t.label || 'Subtitle').slice(0, 60),
+          lang: t.lang || null,
+        })),
+      upstream_headers: undefined,
+      headers: undefined,
+    };
+  });
+}
+
+router.get(
+  '/dailymotion/:videoId',
+  asyncHandler(async (req, res) => {
+    const videoId = String(req.params.videoId || '');
+    if (!/^[A-Za-z0-9_-]{3,20}$/.test(videoId)) throw new TmdbError('Invalid video id', 400);
+    const { servers, generated_at, cached } = await getServers({
+      providerId: 'dailymotion',
+      type: 'tv',
+      tmdbId: 0,
+      season: 1,
+      episode: 1,
+      videoId,
+    });
+    res.json({
+      type: 'tv',
+      tmdb_id: null,
+      season: 1,
+      episode: 1,
+      servers: mapServersPayload(servers),
+      generated_at,
+      cached: Boolean(cached),
+    });
+  })
+);
+
 router.get(
   '/:type/:id',
   asyncHandler(async (req, res) => {
     const { type, tmdbId, season, episode, title } = validateParams(req);
     const { servers, generated_at, cached } = await getServers({ type, tmdbId, season, episode, title });
 
-    const payload = servers.map((s) => {
-      if (s.type === 'embed') return s;
-      const headers = s.headers || {};
-      return {
-        ...s,
-        url: proxiedUrl(s.url, headers),
-        hls: s.url.includes('.m3u8'),
-        subtitles: (Array.isArray(s.subtitles) ? s.subtitles : [])
-          .filter((t) => t && typeof t.url === 'string' && t.url.startsWith('https://'))
-          .slice(0, 16)
-          .map((t) => ({
-            url: proxiedUrl(t.url, headers),
-            label: String(t.label || 'Subtitle').slice(0, 60),
-            lang: t.lang || null,
-          })),
-        upstream_headers: undefined,
-        headers: undefined,
-      };
-    });
-
     res.json({
       type,
       tmdb_id: tmdbId,
       season: season ?? null,
       episode: episode ?? null,
-      servers: payload,
+      servers: mapServersPayload(servers),
       generated_at,
       cached: Boolean(cached),
     });
