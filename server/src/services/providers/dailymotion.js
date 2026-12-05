@@ -2,6 +2,7 @@ const BASE = 'https://api.dailymotion.com';
 const EMBED_BASE = 'https://www.dailymotion.com';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
+import { encodeProxy } from '../proxyutil.js';
 
 async function searchVideos(query, limit = 5) {
   const url = `${BASE}/search?query=${encodeURIComponent(query)}&limit=${limit}`;
@@ -34,9 +35,10 @@ export default {
     for (const v of videos) {
       if (seen.has(v.id)) continue;
       seen.add(v.id);
+      const embedUrl = `https://www.dailymotion.com/embed/video/${v.id}`;
       out.push({
         type: 'embed',
-        url: `https://www.dailymotion.com/embed/video/${v.id}`,
+        url: `/api/stream/proxy?s=${encodeProxy(embedUrl, { referer: 'https://www.dailymotion.com/' })}`,
         quality: 'auto',
         language: null,
       });
