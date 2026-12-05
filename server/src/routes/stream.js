@@ -29,14 +29,16 @@ function validateParams(req) {
       throw new TmdbError('A valid "episode" query param is required for TV', 400);
     }
   }
-  return { type, tmdbId, season, episode };
+  const rawTitle = typeof req.query.title === 'string' ? req.query.title : '';
+  const title = rawTitle.trim().slice(0, 120);
+  return { type, tmdbId, season, episode, title: title || null };
 }
 
 router.get(
   '/:type/:id',
   asyncHandler(async (req, res) => {
-    const { type, tmdbId, season, episode } = validateParams(req);
-    const { servers, generated_at, cached } = await getServers({ type, tmdbId, season, episode });
+    const { type, tmdbId, season, episode, title } = validateParams(req);
+    const { servers, generated_at, cached } = await getServers({ type, tmdbId, season, episode, title });
 
     const payload = servers.map((s) => {
       if (s.type === 'embed') return s;

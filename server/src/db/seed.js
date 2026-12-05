@@ -39,6 +39,7 @@ const HOME_ROWS = [
 const PROVIDERS = [
   { id: 'vidsrc', name: 'VidSrc', type: 'embed', priority: 10 },
   { id: 'vidlink', name: 'VidLink', type: 'embed', priority: 20 },
+  { id: 'dailymotion', name: 'Dailymotion', type: 'embed', priority: 25 },
   { id: 'vidfast', name: 'VidFast', type: 'embed', priority: 30 },
   { id: 'autoembed', name: 'AutoEmbed', type: 'embed', priority: 40 },
   { id: 'vidnest', name: 'VidNest', type: 'embed', priority: 15 },

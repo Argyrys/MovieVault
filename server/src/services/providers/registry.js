@@ -6,8 +6,9 @@ import autoembed from './autoembed.js';
 import vidfast from './vidfast.js';
 import vidnest from './vidnest.js';
 import vidzee from './vidzee.js';
+import dailymotion from './dailymotion.js';
 
-const MODULES = { vidsrc, vidlink, autoembed, vidfast, vidnest, vidzee };
+const MODULES = { vidsrc, vidlink, autoembed, vidfast, vidnest, vidzee, dailymotion };
 
 const configCache = new NodeCache({ stdTTL: 60, useClones: false });
 const streamCache = new NodeCache({ stdTTL: 1800, useClones: false });
@@ -36,6 +37,7 @@ const DEFAULT_CONFIGS = [
   { id: 'vidnest', name: 'VidNest', type: 'embed', priority: 15 },
   { id: 'vidzee', name: 'Hindi', type: 'direct', priority: 17 },
   { id: 'vidlink', name: 'VidLink', type: 'embed', priority: 20 },
+  { id: 'dailymotion', name: 'Dailymotion', type: 'embed', priority: 25 },
   { id: 'vidfast', name: 'VidFast', type: 'embed', priority: 30 },
   { id: 'autoembed', name: 'AutoEmbed', type: 'embed', priority: 40 },
 ];
@@ -67,8 +69,8 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-export async function getServers({ type, tmdbId, season, episode }) {
-  const cacheKey = `stream:${type}:${tmdbId}:${season ?? '-'}:${episode ?? '-'}`;
+export async function getServers({ type, tmdbId, season, episode, title } = {}) {
+  const cacheKey = `stream:${type}:${tmdbId}:${season ?? '-'}:${episode ?? '-'}:${title ?? ''}`;
   const cached = streamCache.get(cacheKey);
   if (cached) return { ...cached, cached: true };
 
@@ -80,7 +82,7 @@ export async function getServers({ type, tmdbId, season, episode }) {
       }
       const mod = MODULES[cfg.id];
       return withTimeout(
-        Promise.resolve(mod.getStreams({ type, tmdbId, season, episode })),
+        Promise.resolve(mod.getStreams({ type, tmdbId, season, episode, title })),
         8000
       ).then((streams) => {
         recordSuccess(cfg.id);

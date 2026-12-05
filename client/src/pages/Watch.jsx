@@ -136,7 +136,10 @@ export default function Watch() {
     setStreamError(null);
     triedStreamsRef.current = new Set();
     api
-      .stream(type, id, isTv ? { season, episode } : undefined)
+      .stream(type, id, {
+        ...(isTv ? { season, episode } : {}),
+        title: detail?.title || undefined,
+      })
       .then((d) => {
         if (!alive) return;
         setServers(d.servers);
@@ -145,7 +148,7 @@ export default function Watch() {
     return () => {
       alive = false;
     };
-  }, [type, id, isTv, season, episode, retryTick]);
+  }, [type, id, isTv, season, episode, retryTick, detail]);
 
   const handleStreamError = useCallback(() => {
     if (!servers?.length || !selected) return;
@@ -163,11 +166,12 @@ export default function Watch() {
 
   useEffect(() => {
     if (userPicked || !servers?.length || !detailReady) return;
-    const preferHindi = detail?.original_language === 'en';
-    // Prefer a Hindi dub for English titles, then a direct stream (native
-    // player exposes audio-track selection), then fall back to the first
-    // working server. Embeds are last because their audio controls live in
+    // Prefer a Hindi dub for English and Korean originals (Korean dramas are
+    // watched in Hindi when a dub exists), then a direct stream (native player
+    // exposes audio-track selection), then fall back to the first working
+    // server. Embeds are last because their audio controls live in
     // the iframe and can't be managed here.
+    const preferHindi = detail?.original_language === 'en' || detail?.original_language === 'ko';
     const hindi = preferHindi ? servers.find((s) => s.language === 'Hindi') : null;
     const hindiDirect = hindi && hindi.kind !== 'embed' ? hindi : null;
     const direct = servers.find((s) => s.kind !== 'embed');
