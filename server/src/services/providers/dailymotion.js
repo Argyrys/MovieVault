@@ -18,7 +18,51 @@ async function searchVideos(query, limit = 5) {
     .map((v) => ({ id: v.id, title: v.title, duration: v.duration }));
 }
 
-export { searchVideos };
+// /search only returns 120px thumbnails, which look broken in a poster grid.
+// Pull the real thumbnail (plus upload date for the year) per video, with a
+// short in-memory cache so the home payload doesn't refetch every time.
+const META_TTL_MS = 30 * 60_000;
+const videoMeta = new Map();
+
+async function fetchVideoMeta(id) {
+  const hit = videoMeta.get(id);
+  if (hit && Date.now() - hit.at < META_TTL_MS) return hit;
+  let entry;
+  try {
+    const res = await fetch(`${BASE}/video/${encodeURIComponent(id)}?fields=thumbnail_720_url,thumbnail_480_url,created_time`, {
+      headers: { 'user-agent': UA, accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw new Error(`http ${res.status}`);
+    const data = await res.json();
+    entry = {
+      thumbnail: data?.thumbnail_720_url || data?.thumbnail_480_url || null,
+      createdTime: typeof data?.created_time === 'number' ? data.created_time : null,
+      at: Date.now(),
+    };
+  } catch {
+    // Remember the miss briefly so a flaky API can't stall every home load.
+    entry = { thumbnail: null, createdTime: null, at: Date.now() - META_TTL_MS + 120_000 };
+  }
+  videoMeta.set(id, entry);
+  return entry;
+}
+
+async function enrichVideos(ids, { limit = 16, concurrency = 5 } = {}) {
+  const out = new Map();
+  const list = (ids || []).filter(Boolean).slice(0, limit);
+  let next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const id = list[next++];
+      out.set(id, await fetchVideoMeta(id));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
+  return out;
+}
+
+export { searchVideos, enrichVideos };
 
 // Dailymotion is the new/additional scraper: it gives us coverage for titles
 // the other embed aggregators missed (e.g. Korean dramas that were never mapped

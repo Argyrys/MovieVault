@@ -3,7 +3,7 @@ import NodeCache from 'node-cache';
 import { one, many } from '../db/pool.js';
 import { tmdb, TmdbError, imageUrl } from '../services/metadata.js';
 import { toItem, toList, toHero, dbRowToNormalized } from '../services/serialize.js';
-import { searchVideos } from '../services/providers/dailymotion.js';
+import { searchVideos, enrichVideos } from '../services/providers/dailymotion.js';
 import { asyncHandler } from '../middleware/errors.js';
 
 const router = Router();
@@ -138,20 +138,29 @@ async function fetchRowItems(row) {
     case 'dailymotion:short_series': {
       // Short-form series scraped from Dailymotion.
       const videos = await searchVideos('short series', 40).catch(() => []);
-      return videos.map((v) => ({
-        type: 'tv',
-        tmdb_id: null,
-        video_id: v.id,
-        title: v.title,
-        overview: '',
-        poster_path: null,
-        backdrop_path: null,
-        release_date: null,
-        vote_average: 0,
-        vote_count: 0,
-        popularity: Number(v.duration) || 0,
-        genre_ids: [],
-      }));
+      const meta = await enrichVideos(
+        videos.map((v) => v.id),
+        { limit: 16 }
+      ).catch(() => new Map());
+      return videos.map((v) => {
+        const m = meta.get(v.id) || {};
+        const created = m.createdTime ? new Date(m.createdTime * 1000) : null;
+        return {
+          type: 'tv',
+          tmdb_id: null,
+          video_id: v.id,
+          title: v.title,
+          overview: '',
+          poster_path: null,
+          backdrop_path: null,
+          poster_url: m.thumbnail || null,
+          release_date: created ? created.toISOString().slice(0, 10) : null,
+          vote_average: 0,
+          vote_count: 0,
+          popularity: Number(v.duration) || 0,
+          genre_ids: [],
+        };
+      });
     }
     case 'curated':
       return curatedRow(row);
