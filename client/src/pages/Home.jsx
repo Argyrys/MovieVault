@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import HeroBanner from '../components/HeroBanner.jsx';
 import TitleRow from '../components/TitleRow.jsx';
@@ -10,6 +11,7 @@ import './Home.css';
 export default function Home() {
   useDocTitle('MovieVault', 'browse', 'Watch Free Movies & TV Shows');
 
+  const location = useLocation();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [trailer, setTrailer] = useState(null);
@@ -26,6 +28,17 @@ export default function Home() {
       alive = false;
     };
   }, [reload]);
+
+  // Deep links like /#short_series (used by the navbar) scroll to the row.
+  useEffect(() => {
+    const hash = location.hash ? location.hash.slice(1) : '';
+    if (!hash || !data) return;
+    const t = setTimeout(() => {
+      const el = document.getElementById(hash);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [location.hash, data]);
 
   if (error)
     return (
@@ -86,7 +99,13 @@ export default function Home() {
 
       <div className="home-rows">
         {data.rows.map((row) => (
-          <TitleRow key={row.key} label={row.label} items={row.items} ranked={row.key === 'trending'} />
+          <TitleRow
+            key={row.key}
+            id={row.key}
+            label={row.label}
+            items={row.items}
+            ranked={row.key === 'trending'}
+          />
         ))}
       </div>
       {trailer && <TrailerModal videoKey={trailer.key} title={data.hero?.title} onClose={() => setTrailer(null)} />}

@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import TitleCard from './TitleCard.jsx';
 import './TitleRow.css';
 
-export default function TitleRow({ label, items, ranked = false }) {
+export default function TitleRow({ label, items, ranked = false, id }) {
   const ref = useRef(null);
   if (!items?.length) return null;
 
@@ -13,7 +13,7 @@ export default function TitleRow({ label, items, ranked = false }) {
   };
 
   return (
-    <section className="row">
+    <section className="row" id={id}>
       <div className="row-head">
         <h2 className="row-label">{label}</h2>
         <div className="row-nav">

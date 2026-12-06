@@ -90,6 +90,9 @@ export default function Navbar() {
           <NavLink to="/browse?type=tv&lang=ko&genre=18" onClick={closeMenu}>
             K-Dramas
           </NavLink>
+          <Link to="/#short_series" onClick={closeMenu}>
+            Short Series
+          </Link>
           <NavLink to="/premium" className="nav-premium-link" onClick={closeMenu}>
             Premium
           </NavLink>

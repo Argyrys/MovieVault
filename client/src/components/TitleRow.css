@@ -1,5 +1,7 @@
 .row {
   margin-bottom: 34px;
+  /* Navbar is position:fixed; keep anchored sections clear of it. */
+  scroll-margin-top: calc(var(--nav-height) + 12px);
 }
 
 .row-head {
