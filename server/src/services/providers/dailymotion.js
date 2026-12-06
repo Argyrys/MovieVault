@@ -7,14 +7,14 @@ const DEMO_PLAYER_ID = 'x8lr5';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 
-async function searchVideos(query, limit = 5, attempts = 3) {
+async function searchVideos(query, limit = 5, attempts = 3, timeoutMs = 6000) {
   const url = `${BASE}/search?query=${encodeURIComponent(query)}&limit=${limit}`;
   let lastErr = null;
   for (let i = 0; i < attempts; i++) {
     try {
       const res = await fetch(url, {
         headers: { 'user-agent': UA, accept: 'application/json' },
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`dailymotion search failed: ${res.status}`);
       const data = await res.json();
@@ -80,7 +80,10 @@ async function enrichVideos(ids, { limit = 16, concurrency = 5, budgetMs = 10_00
   return out;
 }
 
-export { searchVideos, enrichVideos };
+// Direct Player-ID embed URL: works from any referer, no proxy hop needed.
+const buildEmbedUrl = (id) => `${EMBED_BASE}/player/${DEMO_PLAYER_ID}.html?video=${id}`;
+
+export { searchVideos, enrichVideos, buildEmbedUrl };
 
 // Dailymotion is the new/additional scraper: it gives us coverage for titles
 // the other embed aggregators missed (e.g. Korean dramas that were never mapped
@@ -106,7 +109,7 @@ export default {
       if (seen.has(v.id)) continue;
       seen.add(v.id);
       // Direct Player-ID embed: no proxy needed, so no CSP/403 problems.
-      const embedUrl = `${EMBED_BASE}/player/${DEMO_PLAYER_ID}.html?video=${v.id}`;
+      const embedUrl = buildEmbedUrl(v.id);
       out.push({
         type: 'embed',
         url: embedUrl,

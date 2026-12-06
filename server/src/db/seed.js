@@ -44,6 +44,7 @@ const PROVIDERS = [
   { id: 'autoembed', name: 'AutoEmbed', type: 'embed', priority: 40 },
   { id: 'vidnest', name: 'VidNest', type: 'embed', priority: 15 },
   { id: 'vidzee', name: 'Hindi', type: 'direct', priority: 17 },
+  { id: 'dailymotion_hindi', name: 'Hindi (Dailymotion)', type: 'embed', priority: 18 },
   { id: 'vixsrc', name: 'VixSrc (direct)', type: 'direct', priority: 50 },
 ];
 

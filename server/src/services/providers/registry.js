@@ -7,8 +7,9 @@ import vidfast from './vidfast.js';
 import vidnest from './vidnest.js';
 import vidzee from './vidzee.js';
 import dailymotion from './dailymotion.js';
+import dailymotionHindi from './dailymotionhindi.js';
 
-const MODULES = { vidsrc, vidlink, autoembed, vidfast, vidnest, vidzee, dailymotion };
+const MODULES = { vidsrc, vidlink, autoembed, vidfast, vidnest, vidzee, dailymotion, dailymotion_hindi: dailymotionHindi };
 
 const configCache = new NodeCache({ stdTTL: 60, useClones: false });
 const streamCache = new NodeCache({ stdTTL: 1800, useClones: false });
@@ -36,6 +37,7 @@ function recordSuccess(id) {
 const DEFAULT_CONFIGS = [
   { id: 'vidnest', name: 'VidNest', type: 'embed', priority: 15 },
   { id: 'vidzee', name: 'Hindi', type: 'direct', priority: 17 },
+  { id: 'dailymotion_hindi', name: 'Hindi (Dailymotion)', type: 'embed', priority: 18 },
   { id: 'vidlink', name: 'VidLink', type: 'embed', priority: 20 },
   { id: 'dailymotion', name: 'Dailymotion', type: 'embed', priority: 25 },
   { id: 'vidfast', name: 'VidFast', type: 'embed', priority: 30 },
