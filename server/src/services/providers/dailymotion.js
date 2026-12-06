@@ -4,18 +4,30 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
 import { encodeProxy } from '../proxyutil.js';
 
-async function searchVideos(query, limit = 5) {
+async function searchVideos(query, limit = 5, attempts = 3) {
   const url = `${BASE}/search?query=${encodeURIComponent(query)}&limit=${limit}`;
-  const res = await fetch(url, {
-    headers: { 'user-agent': UA, accept: 'application/json' },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) throw new Error(`dailymotion search failed: ${res.status}`);
-  const data = await res.json();
-  const set = Array.isArray(data?.set) ? data.set : [];
-  return set
-    .filter((v) => v && v.item_type === 'video' && v.id)
-    .map((v) => ({ id: v.id, title: v.title, duration: v.duration }));
+  let lastErr = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'user-agent': UA, accept: 'application/json' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) throw new Error(`dailymotion search failed: ${res.status}`);
+      const data = await res.json();
+      const set = Array.isArray(data?.set) ? data.set : [];
+      const videos = set
+        .filter((v) => v && v.item_type === 'video' && v.id)
+        .map((v) => ({ id: v.id, title: v.title, duration: v.duration }));
+      if (videos.length) return videos;
+      // A 200 with no results is usually a flaky edge response — retry once.
+      lastErr = new Error('dailymotion search returned no videos');
+    } catch (err) {
+      lastErr = err;
+    }
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  throw lastErr || new Error('dailymotion search failed');
 }
 
 // /search only returns 120px thumbnails, which look broken in a poster grid.

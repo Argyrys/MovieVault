@@ -163,8 +163,12 @@ async function fetchRowItems(row) {
       ]);
       return [...a.results, ...b.results].slice(0, 40);
     }
-    case 'dailymotion:short_series':
-      return fetchShortSeries();
+    case 'dailymotion:short_series': {
+      const items = await fetchShortSeries().catch(() => []);
+      // Keep the row from vanishing when Dailymotion's search hiccups.
+      if (items.length) shortSeriesRowLastGood = items;
+      return shortSeriesRowLastGood || [];
+    }
     case 'curated':
       return curatedRow(row);
     default:
@@ -278,7 +282,32 @@ router.get(
   })
 );
 
-const shortSeriesCache = new NodeCache({ stdTTL: 120, useClones: false });
+const shortSeriesCache = new NodeCache({ stdTTL: 300, useClones: false });
+let shortSeriesLastGood = null;
+let shortSeriesRowLastGood = null;
+let shortSeriesInflight = null;
+
+function refreshShortSeries() {
+  if (shortSeriesInflight) return shortSeriesInflight;
+  shortSeriesInflight = (async () => {
+    try {
+      const items = await fetchShortSeries({ searchLimit: 60, enrichLimit: 60, budgetMs: 9_000 }).catch(() => []);
+      if (items.length) {
+        const payload = {
+          results: toList(items),
+          total_results: items.length,
+          total_pages: 1,
+          page: 1,
+        };
+        shortSeriesCache.set('list', payload);
+        shortSeriesLastGood = payload;
+      }
+    } finally {
+      shortSeriesInflight = null;
+    }
+  })();
+  return shortSeriesInflight;
+}
 
 router.get(
   '/short-series',
@@ -286,16 +315,18 @@ router.get(
     const cached = shortSeriesCache.get('list');
     if (cached) return res.json({ ...cached, cached: true });
 
-    // Best-effort: serve whatever we can even if Dailymotion is flaky.
-    const items = await fetchShortSeries({ searchLimit: 60, enrichLimit: 60, budgetMs: 12_000 }).catch(() => []);
-    const payload = {
-      results: toList(items),
-      total_results: items.length,
-      total_pages: 1,
-      page: 1,
-    };
-    if (payload.results.length) shortSeriesCache.set('list', payload);
-    res.json(payload);
+    // Dailymotion's search API is flaky: if we already have a good list, serve
+    // it right away and refresh behind the scenes instead of showing an empty
+    // page while the upstream recovers.
+    if (shortSeriesLastGood) {
+      refreshShortSeries();
+      return res.json({ ...shortSeriesLastGood, cached: true, stale: true });
+    }
+
+    await refreshShortSeries();
+    const fresh = shortSeriesCache.get('list');
+    if (fresh) return res.json(fresh);
+    res.json({ results: [], total_results: 0, total_pages: 1, page: 1 });
   })
 );
 
