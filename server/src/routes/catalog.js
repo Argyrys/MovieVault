@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import NodeCache from 'node-cache';
-import { one, many } from '../db/pool.js';
+import { one, many, query } from '../db/pool.js';
 import { tmdb, TmdbError, imageUrl } from '../services/metadata.js';
 import { toItem, toList, toHero, dbRowToNormalized } from '../services/serialize.js';
 import { searchVideos, enrichVideos } from '../services/providers/dailymotion.js';
@@ -165,9 +165,14 @@ async function fetchRowItems(row) {
     }
     case 'dailymotion:short_series': {
       const items = await fetchShortSeries().catch(() => []);
-      // Keep the row from vanishing when Dailymotion's search hiccups.
-      if (items.length) shortSeriesRowLastGood = items;
-      return shortSeriesRowLastGood || [];
+      if (items.length) {
+        // Keep the row from vanishing when Dailymotion's search hiccups.
+        shortSeriesRowLastGood = items;
+        return items;
+      }
+      if (shortSeriesRowLastGood) return shortSeriesRowLastGood;
+      const snapshot = await loadShortSeriesSnapshot();
+      return snapshot ? snapshot.results : [];
     }
     case 'curated':
       return curatedRow(row);
@@ -286,9 +291,40 @@ const shortSeriesCache = new NodeCache({ stdTTL: 300, useClones: false });
 let shortSeriesLastGood = null;
 let shortSeriesRowLastGood = null;
 let shortSeriesInflight = null;
+let shortSeriesRefreshAt = 0;
 
-function refreshShortSeries() {
+const SHORT_SERIES_REFRESH_COOLDOWN_MS = 60_000;
+
+async function persistShortSeries(payload) {
+  try {
+    await query(
+      `INSERT INTO short_series_snapshot (id, payload, updated_at)
+       VALUES (1, $1::jsonb, now())
+       ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()`,
+      [JSON.stringify(payload)]
+    );
+  } catch (err) {
+    console.warn(`[short-series] snapshot save failed: ${err.message}`);
+  }
+}
+
+async function loadShortSeriesSnapshot() {
+  try {
+    const row = await one('SELECT payload FROM short_series_snapshot WHERE id = 1');
+    const payload = row?.payload;
+    return payload && Array.isArray(payload.results) && payload.results.length ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+function refreshShortSeries({ force = false } = {}) {
   if (shortSeriesInflight) return shortSeriesInflight;
+  // Don't hammer a flaky upstream: one attempt per minute unless forced.
+  if (!force && Date.now() - shortSeriesRefreshAt < SHORT_SERIES_REFRESH_COOLDOWN_MS) {
+    return Promise.resolve();
+  }
+  shortSeriesRefreshAt = Date.now();
   shortSeriesInflight = (async () => {
     try {
       const items = await fetchShortSeries({ searchLimit: 60, enrichLimit: 60, budgetMs: 9_000 }).catch(() => []);
@@ -301,6 +337,7 @@ function refreshShortSeries() {
         };
         shortSeriesCache.set('list', payload);
         shortSeriesLastGood = payload;
+        await persistShortSeries(payload);
       }
     } finally {
       shortSeriesInflight = null;
@@ -315,15 +352,23 @@ router.get(
     const cached = shortSeriesCache.get('list');
     if (cached) return res.json({ ...cached, cached: true });
 
-    // Dailymotion's search API is flaky: if we already have a good list, serve
-    // it right away and refresh behind the scenes instead of showing an empty
-    // page while the upstream recovers.
+    // Dailymotion's search API is flaky: serve the last good list right away
+    // and refresh behind the scenes instead of showing an empty page.
     if (shortSeriesLastGood) {
       refreshShortSeries();
       return res.json({ ...shortSeriesLastGood, cached: true, stale: true });
     }
 
-    await refreshShortSeries();
+    // Cold instance: fall back to the durable snapshot so an upstream outage
+    // can't blank the page for every fresh serverless container.
+    const snapshot = await loadShortSeriesSnapshot();
+    if (snapshot) {
+      shortSeriesLastGood = snapshot;
+      refreshShortSeries({ force: true });
+      return res.json({ ...snapshot, cached: true, stale: true });
+    }
+
+    await refreshShortSeries({ force: true });
     const fresh = shortSeriesCache.get('list');
     if (fresh) return res.json(fresh);
     res.json({ results: [], total_results: 0, total_pages: 1, page: 1 });
