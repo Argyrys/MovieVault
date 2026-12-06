@@ -50,7 +50,9 @@ export default {
         quality: 'auto',
         language: null,
       });
-      if (out.length >= 3) break;
+      // One Dailymotion server is enough; multiple identical entries just
+      // clutter the server picker.
+      if (out.length >= 1) break;
     }
     return out;
   },
