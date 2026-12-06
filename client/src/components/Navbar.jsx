@@ -90,20 +90,9 @@ export default function Navbar() {
           <NavLink to="/browse?type=tv&lang=ko&genre=18" onClick={closeMenu}>
             K-Dramas
           </NavLink>
-          <Link
-            to="/#short_series"
-            onClick={(e) => {
-              closeMenu();
-              // Already pointed at the section: a plain navigation would be a
-              // no-op, so scroll directly instead.
-              if (window.location.pathname === '/' && window.location.hash === '#short_series') {
-                e.preventDefault();
-                document.getElementById('short_series')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }
-            }}
-          >
+          <NavLink to="/short-series" onClick={closeMenu}>
             Short Series
-          </Link>
+          </NavLink>
           <NavLink to="/premium" className="nav-premium-link" onClick={closeMenu}>
             Premium
           </NavLink>

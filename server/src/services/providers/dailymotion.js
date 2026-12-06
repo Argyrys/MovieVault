@@ -48,12 +48,15 @@ async function fetchVideoMeta(id) {
   return entry;
 }
 
-async function enrichVideos(ids, { limit = 16, concurrency = 5 } = {}) {
+async function enrichVideos(ids, { limit = 16, concurrency = 5, budgetMs = 10_000 } = {}) {
   const out = new Map();
   const list = (ids || []).filter(Boolean).slice(0, limit);
   let next = 0;
+  const deadline = Date.now() + budgetMs;
   const worker = async () => {
-    while (next < list.length) {
+    // Stop pulling new work once the budget is spent: Dailymotion is flaky and
+    // a slow page beats a complete one.
+    while (next < list.length && Date.now() < deadline) {
       const id = list[next++];
       out.set(id, await fetchVideoMeta(id));
     }

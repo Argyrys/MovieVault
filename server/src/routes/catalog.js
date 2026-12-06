@@ -86,6 +86,34 @@ async function curatedRow(row) {
   return rows.map(dbRowToNormalized);
 }
 
+async function fetchShortSeries({ searchLimit = 40, enrichLimit = 16, budgetMs = 10_000 } = {}) {
+  // Short-form series scraped from Dailymotion.
+  const videos = await searchVideos('short series', searchLimit).catch(() => []);
+  const meta = await enrichVideos(
+    videos.map((v) => v.id),
+    { limit: enrichLimit, concurrency: 8, budgetMs }
+  ).catch(() => new Map());
+  return videos.map((v) => {
+    const m = meta.get(v.id) || {};
+    const created = m.createdTime ? new Date(m.createdTime * 1000) : null;
+    return {
+      type: 'tv',
+      tmdb_id: null,
+      video_id: v.id,
+      title: v.title,
+      overview: '',
+      poster_path: null,
+      backdrop_path: null,
+      poster_url: m.thumbnail || null,
+      release_date: created ? created.toISOString().slice(0, 10) : null,
+      vote_average: 0,
+      vote_count: 0,
+      popularity: Number(v.duration) || 0,
+      genre_ids: [],
+    };
+  });
+}
+
 async function fetchRowItems(row) {
   switch (row.source) {
     case 'tmdb:latest': {
@@ -135,33 +163,8 @@ async function fetchRowItems(row) {
       ]);
       return [...a.results, ...b.results].slice(0, 40);
     }
-    case 'dailymotion:short_series': {
-      // Short-form series scraped from Dailymotion.
-      const videos = await searchVideos('short series', 40).catch(() => []);
-      const meta = await enrichVideos(
-        videos.map((v) => v.id),
-        { limit: 16 }
-      ).catch(() => new Map());
-      return videos.map((v) => {
-        const m = meta.get(v.id) || {};
-        const created = m.createdTime ? new Date(m.createdTime * 1000) : null;
-        return {
-          type: 'tv',
-          tmdb_id: null,
-          video_id: v.id,
-          title: v.title,
-          overview: '',
-          poster_path: null,
-          backdrop_path: null,
-          poster_url: m.thumbnail || null,
-          release_date: created ? created.toISOString().slice(0, 10) : null,
-          vote_average: 0,
-          vote_count: 0,
-          popularity: Number(v.duration) || 0,
-          genre_ids: [],
-        };
-      });
-    }
+    case 'dailymotion:short_series':
+      return fetchShortSeries();
     case 'curated':
       return curatedRow(row);
     default:
@@ -272,6 +275,27 @@ router.get(
 
     const data = await tmdb.discover(type, opts);
     res.json({ ...data, results: toList(data.results) });
+  })
+);
+
+const shortSeriesCache = new NodeCache({ stdTTL: 120, useClones: false });
+
+router.get(
+  '/short-series',
+  asyncHandler(async (req, res) => {
+    const cached = shortSeriesCache.get('list');
+    if (cached) return res.json({ ...cached, cached: true });
+
+    // Best-effort: serve whatever we can even if Dailymotion is flaky.
+    const items = await fetchShortSeries({ searchLimit: 60, enrichLimit: 60, budgetMs: 12_000 }).catch(() => []);
+    const payload = {
+      results: toList(items),
+      total_results: items.length,
+      total_pages: 1,
+      page: 1,
+    };
+    if (payload.results.length) shortSeriesCache.set('list', payload);
+    res.json(payload);
   })
 );
 

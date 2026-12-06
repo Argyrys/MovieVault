@@ -6,6 +6,7 @@ import Footer from './components/Footer.jsx';
 import IntroSplash from './components/IntroSplash.jsx';
 import Home from './pages/Home.jsx';
 import Browse from './pages/Browse.jsx';
+import ShortSeries from './pages/ShortSeries.jsx';
 import Search from './pages/Search.jsx';
 import TitleDetail from './pages/TitleDetail.jsx';
 import Watch from './pages/Watch.jsx';
@@ -53,6 +54,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/browse" element={<Browse />} />
+            <Route path="/short-series" element={<ShortSeries />} />
             <Route path="/search" element={<Search />} />
             <Route path="/title/:type/:id" element={<TitleDetail />} />
             <Route path="/watch/:type/:id" element={<Watch />} />

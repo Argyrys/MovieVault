@@ -26,6 +26,7 @@ async function get(path, params) {
 export const api = {
   home: () => get('/home'),
   browse: (params) => get('/browse', params),
+  shortSeries: () => get('/short-series'),
   search: (q, page = 1) => get('/search', { q, page }),
   genres: (type) => get('/genres', { type }),
   title: (type, id) => get(`/title/${type}/${id}`),
